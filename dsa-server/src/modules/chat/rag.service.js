@@ -10,7 +10,7 @@ let openaiClient;
 
 function assertRagConfig() {
   const missing = [];
-  if (!env.NVIDIA_API_KEY) missing.push("NVIDIA_API_KEY");
+  if (!env.GROQ_API_KEY) missing.push("GROQ_API_KEY");
   if (!env.GEMINI_API_KEY) missing.push("GEMINI_API_KEY");
   if (!env.PINECONE_API_KEY) missing.push("PINECONE_API_KEY");
   if (!env.PINECONE_INDEX_NAME) missing.push("PINECONE_INDEX_NAME");
@@ -36,11 +36,27 @@ function getPineconeIndex() {
 function getOpenAI() {
   if (!openaiClient) {
     openaiClient = new OpenAI({
-      apiKey: env.NVIDIA_API_KEY,
-      baseURL: env.NVIDIA_BASE_URL,
+      apiKey: env.GROQ_API_KEY,
+      baseURL: env.GROQ_BASE_URL,
     });
   }
   return openaiClient;
+}
+
+function describeProviderError(error) {
+  const status = error?.status;
+  const requestId = error?.requestID || error?.headers?.get?.("x-request-id");
+  const code = error?.code || error?.type;
+
+  if (status === 410) {
+    return `Groq returned HTTP 410 for model "${env.GROQ_CHAT_MODEL}". Check that the model is active for your account; request id: ${requestId || "unavailable"}`;
+  }
+
+  return [
+    `Groq chat request failed${status ? ` (HTTP ${status})` : ""}`,
+    code ? `code: ${code}` : "",
+    requestId ? `request id: ${requestId}` : "",
+  ].filter(Boolean).join("; ");
 }
 
 async function transformQuery(question, history = []) {
@@ -64,16 +80,18 @@ async function transformQuery(question, history = []) {
 
   try {
     const completion = await getOpenAI().chat.completions.create({
-      model: env.NVIDIA_CHAT_MODEL,
+      model: env.GROQ_CHAT_MODEL,
       messages,
-      temperature: 0.1,
-      max_tokens: 200,
+      temperature: 1,
+      top_p: 1,
+      reasoning_effort: "medium",
+      max_completion_tokens: 200,
       stream: false,
     });
     
     return completion.choices[0]?.message?.content?.trim() || question;
   } catch (error) {
-    console.error("Query transformation failed:", error.message);
+    console.error("Query transformation failed:", describeProviderError(error));
     return question; // Fallback to original question
   }
 }
@@ -140,24 +158,19 @@ export async function answerDsaQuestion(question, history = []) {
     content: `Question: ${question}\n\nRetrieved context:\n${context}`,
   });
 
-  // Generate answer using NVIDIA OpenAI API
+  // Generate answer using Groq's OpenAI-compatible API
   try {
     const completion = await getOpenAI().chat.completions.create({
-      model: env.NVIDIA_CHAT_MODEL,
+      model: env.GROQ_CHAT_MODEL,
       messages,
-      temperature: 0.25,
+      temperature: 1,
       top_p: 1,
-      max_tokens: 4096,
+      reasoning_effort: "medium",
+      max_completion_tokens: 4096,
       stream: false,
     });
 
     const answer = completion.choices[0]?.message?.content?.trim();
-    const reasoning = completion.choices[0]?.message?.reasoning_content;
-    
-    if (reasoning) {
-      console.log("Reasoning:", reasoning);
-    }
-    
     if (!answer) {
       throw new HttpError(502, "The language model returned an empty answer");
     }
@@ -176,7 +189,8 @@ export async function answerDsaQuestion(question, history = []) {
 
     return { answer, sources, retrievalQuery };
   } catch (error) {
-    console.error("LLM generation failed:", error);
-    throw new HttpError(502, `Language model error: ${error.message}`);
+    const message = describeProviderError(error);
+    console.error("LLM generation failed:", message);
+    throw new HttpError(502, `Language model error: ${message}`);
   }
 }

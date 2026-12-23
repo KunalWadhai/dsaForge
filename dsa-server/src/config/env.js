@@ -24,10 +24,10 @@ const schema = z.object({
   COOKIE_SECURE: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
   COOKIE_SAME_SITE: z.enum(["strict", "lax", "none"]).default("lax"),
   COOKIE_DOMAIN: z.string().optional().default(""),
-  // NVIDIA OpenAI API
-  NVIDIA_API_KEY: z.string().optional().default(""),
-  NVIDIA_BASE_URL: z.string().default("https://integrate.api.nvidia.com/v1"),
-  NVIDIA_CHAT_MODEL: z.string().default("openai/gpt-oss-20b"),
+  // Groq OpenAI-compatible chat API
+  GROQ_API_KEY: z.string().optional().default(""),
+  GROQ_BASE_URL: z.string().default("https://api.groq.com/openai/v1"),
+  GROQ_CHAT_MODEL: z.string().default("openai/gpt-oss-120b"),
   // Gemini for embeddings only
   GEMINI_API_KEY: z.string().optional().default(""),
   GEMINI_EMBEDDING_MODEL: z.string().default("gemini-embedding-001"),
