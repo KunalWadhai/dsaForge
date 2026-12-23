@@ -205,6 +205,22 @@ export const chatApi = {
     const response = await apiRequest<{ success: true; data: Array<{ id: string; title: string; updatedAt: string }> }>("/conversations");
     return response.data;
   },
+  getConversation: async (conversationId: string) => {
+    const response = await apiRequest<{ success: true; data: {
+      id: string;
+      title: string;
+      messages: Array<{
+        id: string;
+        role: "assistant" | "user";
+        content: string;
+        sources?: Array<{ title: string; kind?: "knowledge" | "web" }>;
+        visualization?: Array<{ title: string; state: string; explanation: string }>;
+        answerMode?: "knowledge" | "web" | "model";
+        createdAt: string;
+      }>;
+    } }>(`/conversations/${conversationId}`);
+    return response.data;
+  },
   createConversation: async (title = "New conversation") => {
     const response = await apiRequest<{ success: true; data: { id: string; title: string } }>("/conversations", { 
       method: "POST", 
@@ -213,7 +229,14 @@ export const chatApi = {
     return response.data;
   },
   sendMessage: async (conversationId: string, message: string) => {
-    const response = await apiRequest<{ success: true; data: { id: string; answer: string; sources?: Array<{ title: string; score?: number }> } }>(
+    const response = await apiRequest<{ success: true; data: {
+      id: string;
+      answer: string;
+      sources?: Array<{ title: string; score?: number; page?: number; source?: string; kind?: "knowledge" | "web" }>;
+      visualization?: Array<{ title: string; state: string; explanation: string }>;
+      webSearchUsed?: boolean;
+      answerMode?: "knowledge" | "web" | "model";
+    } }>(
       `/conversations/${conversationId}/messages`, 
       { method: "POST", body: JSON.stringify({ message }) }
     );

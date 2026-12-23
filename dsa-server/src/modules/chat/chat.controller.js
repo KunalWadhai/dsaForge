@@ -25,7 +25,8 @@ export const getConversation = asyncHandler(async (req, res) => {
   res.json({ success: true, data: {
     id: String(conversation._id), title: conversation.title,
     messages: conversation.messages.map(m => ({
-      id: String(m._id), role: m.role, content: m.content, sources: m.sources, createdAt: m.createdAt,
+      id: String(m._id), role: m.role, content: m.content, sources: m.sources,
+      visualization: m.visualization || [], answerMode: m.answerMode, createdAt: m.createdAt,
     })),
   } });
 });
@@ -44,10 +45,13 @@ export const sendMessage = asyncHandler(async (req, res) => {
   const result = await answerDsaQuestion(question, history);
   const assistantMessage = {
     role: "assistant", content: result.answer,
+    visualization: result.visualization,
+    answerMode: result.answerMode,
     sources: result.sources.map(s => ({
       title: s.title, ...(typeof s.score === "number" ? { score: s.score } : {}),
       ...(typeof s.page === "number" ? { page: s.page } : {}),
       ...(s.source ? { source: s.source } : {}),
+      kind: s.kind || "knowledge",
     })),
   };
   conversation.messages.push(assistantMessage);
@@ -57,6 +61,8 @@ export const sendMessage = asyncHandler(async (req, res) => {
   const saved = conversation.messages[conversation.messages.length - 1];
   res.json({ success: true, data: {
     id: String(saved._id || randomUUID()), answer: result.answer, sources: result.sources,
+    visualization: result.visualization, webSearchUsed: result.webSearchUsed,
+    answerMode: result.answerMode,
     conversationId: String(conversation._id), title: conversation.title,
   } });
 });
