@@ -1,6 +1,6 @@
 # DSA Forge Backend
 
-Express + Node.js API for the DSA Forge Next.js UI. Uses MongoDB for users, refresh sessions, conversations and messages; Gemini for query rewriting and grounded answer generation; Pinecone for vector retrieval.
+Express + Node.js API for the DSA Forge Next.js UI. Uses MongoDB for users, refresh sessions, conversations and messages; Gemini for embeddings; Pinecone for first-pass retrieval; and Groq GPT-OSS for grounded DSA tutoring and browser-search fallback.
 
 ## Architecture
 
@@ -14,10 +14,11 @@ Next.js UI (localhost:3000)
       │   └── HttpOnly refresh cookie + server-side session hash
       ├── Chat module
       │   ├── user-owned conversation CRUD
-      │   ├── query transformation (Gemini)
+      │   ├── query transformation (Groq GPT-OSS)
       │   ├── embedding (gemini-embedding-001)
       │   ├── top-K Pinecone retrieval
-      │   └── grounded answer + source metadata (Gemini)
+      │   ├── Groq browser search when Pinecone relevance is below threshold
+      │   └── structured answer + interactive walkthrough + source metadata (Groq)
       └── Ingestion module (CLI)
           ├── PDFLoader
           ├── recursive text splitting
@@ -30,6 +31,7 @@ Next.js UI (localhost:3000)
 - Node.js 20+
 - MongoDB (local or hosted)
 - Gemini API key
+- Groq API key (GPT-OSS 120B; browser search runs when retrieval is weak)
 - Pinecone index whose vector dimension and metric match `gemini-embedding-001` embeddings
 - The PDF used for indexing
 
@@ -98,12 +100,16 @@ Message response:
   "data": {
     "id": "message-id",
     "answer": "A grounded explanation...",
-    "sources": [{ "title": "DSA-revision-guide.pdf", "score": 0.83, "page": 12 }],
+    "sources": [{ "title": "DSA-revision-guide.pdf", "score": 0.83, "page": 12, "kind": "knowledge" }],
+    "visualization": [{ "title": "Compare the middle value", "state": "low=0, mid=3, high=6", "explanation": "..." }],
+    "webSearchUsed": false,
     "conversationId": "conversation-id",
     "title": "Explain binary search invariants"
   }
 }
 ```
+
+Pinecone is the primary evidence source. When the best match score is below `RAG_WEB_SEARCH_THRESHOLD` (default `0.62`), the server uses Groq's built-in `browser_search`, then requests a schema-validated teaching answer and step-by-step visualization. Tune the threshold against the index similarity metric and representative queries before deployment. Browser citations remain inline in the answer. Knowledge sources and visualization steps are stored with assistant messages; older messages without steps remain readable.
 
 Errors use `{ "success": false, "message": "..." }`.
 

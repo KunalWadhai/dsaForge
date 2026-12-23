@@ -12,8 +12,11 @@ import { chatApi, authApi, bootstrapAuth, getAccessToken, AuthUser } from "@/lib
 import { useAuthGate } from "@/lib/useAuthGate";
 import MarkdownMessage from "./MarkdownMessage";
 import AuthPromptModal from "./AuthPromptModal";
+import VisualizationTimeline from "./VisualizationTimeline";
 
-type Message = { id: string; role: "assistant" | "user"; content: string; time: string; sources?: string[] };
+type MessageSource = { title: string; kind?: "knowledge" | "web" };
+type VisualizationStep = { title: string; state: string; explanation: string };
+type Message = { id: string; role: "assistant" | "user"; content: string; time: string; sources?: MessageSource[]; visualization?: VisualizationStep[]; answerMode?: "knowledge" | "web" | "model" };
 type Thread = { id: string; title: string; active?: boolean };
 
 const initialThreads: Thread[] = [];
@@ -63,6 +66,11 @@ export default function ChatApp() {
   useEffect(() => {
     bootstrapAuth().then((user) => {
       if (user) setCurrentUser(user);
+      if (user || getAccessToken()) {
+        chatApi.listConversations().then((items) => {
+          setThreads(items.map((item) => ({ id: item.id, title: item.title })));
+        }).catch((error) => console.error("Failed to load conversations:", error));
+      }
     });
   }, []);
 
@@ -91,12 +99,27 @@ export default function ChatApp() {
     }
   }
 
-  function selectThread(thread: Thread) {
+  async function selectThread(thread: Thread) {
     setThreads(prev => prev.map(t => ({ ...t, active: t.id === thread.id })));
     setActiveThread(thread.id);
-    setMessages(starterMessages);
+    setMessages([]);
     setMobileNav(false);
     setThreadMenuOpen(null);
+    try {
+      const conversation = await chatApi.getConversation(thread.id);
+      setMessages(conversation.messages.map((message) => ({
+        id: message.id,
+        role: message.role,
+        content: message.content,
+        time: new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        sources: message.sources?.map((source) => ({ title: source.title, kind: source.kind })) || [],
+        visualization: message.visualization || [],
+        answerMode: message.answerMode,
+      })));
+    } catch (error) {
+      setMessages(starterMessages);
+      notify(error instanceof Error ? error.message : "Failed to load conversation");
+    }
   }
 
   async function sendMessage(value = input) {
@@ -142,7 +165,9 @@ export default function ChatApp() {
         role: "assistant", 
         content: data.answer, 
         time: "Just now",
-        sources: data.sources?.map(s => s.title) || [],
+        sources: data.sources?.map(s => ({ title: s.title, kind: s.kind })) || [],
+        visualization: data.visualization,
+        answerMode: data.answerMode,
       }]);
     } catch (error) {
       console.error("Failed to send message:", error);
@@ -168,8 +193,7 @@ export default function ChatApp() {
 
   async function deleteConversation(threadId: string) {
     try {
-      // TODO: Add API call when backend delete endpoint is ready
-      // await chatApi.deleteConversation(threadId);
+      await chatApi.deleteConversation(threadId);
       
       setThreads(prev => prev.filter(t => t.id !== threadId));
       
@@ -535,20 +559,25 @@ export default function ChatApp() {
                     ) : (
                       <p>{message.content}</p>
                     )}
+                    {message.role === "assistant" && message.visualization && message.visualization.length > 0 && (
+                      <VisualizationTimeline steps={message.visualization} />
+                    )}
                     {message.sources && message.sources.length > 0 && (
                       <div className="sources-block">
                         <button className="sources-toggle" onClick={() => setShowSources(!showSources)}>
                           <BookOpen size={13} />
-                          <span>{message.sources.length} knowledge sources</span>
+                          <span>{message.sources.length} references</span>
                           <ChevronDown size={13} className={showSources ? "" : "rotate-closed"} />
                         </button>
                         {showSources && (
                           <div className="source-list">
                             {message.sources.map((source, idx) => (
-                              <div key={`${source}-${idx}`} className="source-chip">
+                              <div key={`${source.title}-${idx}`} className="source-chip">
                                 <FileText size={12} />
-                                <span>{source}</span>
-                                <span className="source-match">MATCHED</span>
+                                <span>{source.title}</span>
+                                <span className={source.kind === "web" ? "source-web" : "source-match"}>
+                                  {source.kind === "web" ? "WEB" : "KNOWLEDGE BASE"}
+                                </span>
                               </div>
                             ))}
                           </div>
@@ -567,8 +596,8 @@ export default function ChatApp() {
                           <ThumbsDown size={13} />
                         </button>
                         <span className="action-spacer" />
-                        <span className="grounded-indicator">
-                          <ShieldCheck size={12} /> RAG grounded
+                        <span className={`grounded-indicator ${message.answerMode === "model" ? "model-answer-indicator" : ""}`}>
+                          <ShieldCheck size={12} /> {message.answerMode === "web" ? "Knowledge + web" : message.answerMode === "knowledge" ? "Knowledge grounded" : "Model knowledge"}
                         </span>
                       </div>
                     )}

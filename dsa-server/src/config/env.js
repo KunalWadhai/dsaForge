@@ -28,6 +28,7 @@ const schema = z.object({
   GROQ_API_KEY: z.string().optional().default(""),
   GROQ_BASE_URL: z.string().default("https://api.groq.com/openai/v1"),
   GROQ_CHAT_MODEL: z.string().default("openai/gpt-oss-120b"),
+  LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(45000),
   // Gemini for embeddings only
   GEMINI_API_KEY: z.string().optional().default(""),
   GEMINI_EMBEDDING_MODEL: z.string().default("gemini-embedding-001"),
@@ -41,6 +42,7 @@ const schema = z.object({
   INGEST_BATCH_DELAY_MS: z.coerce.number().int().nonnegative().default(60000),
   MAX_MESSAGE_LENGTH: z.coerce.number().int().positive().default(8000),
   RETRIEVAL_TOP_K: z.coerce.number().int().positive().default(8),
+  RAG_WEB_SEARCH_THRESHOLD: z.coerce.number().min(0).max(1).default(0.62),
 });
 
 const parsed = schema.safeParse(process.env);
